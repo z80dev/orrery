@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Orrery — a real-time model of the solar system</title>
+<meta name="description" content="A Three.js orrery: real Keplerian orbits, procedural worlds, and time you can run at ten years per second." />
+<link rel="stylesheet" href="./style.css" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='6' fill='%23ffc247'/><ellipse cx='16' cy='16' rx='14' ry='5' fill='none' stroke='%236ee7a8' stroke-width='1.4'/></svg>" />
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<canvas id="viewport"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<div id="boot">
+  <div class="boot__inner">
+    <div class="boot__ring"></div>
+    <p class="boot__text">Assembling the solar system…</p>
+  </div>
+</div>
+
+<div id="hud">
+
+  <!-- ── top bar ─────────────────────────────────────────────────────────── -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span class="brand__text">
+        <strong>Orrery</strong>
+        <small>Keplerian model · J2000 elements</small>
+      </span>
+    </div>
+
+    <div class="topbar__actions">
+      <button class="iconbtn" id="btn-settings" aria-expanded="false" aria-controls="panel-settings" title="Display settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="m19.4 13-.3 1.1 1.4 1.8-1.5 2.6-2.2-.5-1 .6-.7 2.1h-3l-.7-2.1-1-.6-2.2.5-1.5-2.6 1.4-1.8-.1-1.1.1-1.1L6.7 8.1l1.5-2.6 2.2.5 1-.6.7-2.1h3l.7 2.1 1 .6 2.2-.5 1.5 2.6-1.4 1.8.3 1.1Z"/></svg>
+        <span>Display</span>
+      </button>
+      <button class="iconbtn" id="btn-help" aria-expanded="false" aria-controls="panel-help" title="Keyboard shortcuts">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6v.4"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ── body index ──────────────────────────────────────────────────────── -->
+  <aside class="panel panel--index">
+    <div class="panel__head">
+      <h2>Bodies</h2>
+      <span class="panel__hint">select to follow</span>
+    </div>
+    <div class="list" id="body-list"></div>
+  </aside>
+
+  <!-- ── selection detail ────────────────────────────────────────────────── -->
+  <aside class="panel panel--detail">
+    <div class="empty" id="detail-empty">
+      <h2>Nothing selected</h2>
+      <p>Click a world — in the viewport or in the list — to follow it and read its numbers.</p>
+      <ul class="empty__tips">
+        <li><kbd>Space</kbd> pause · <kbd>←</kbd><kbd>→</kbd> speed</li>
+        <li><kbd>1</kbd>–<kbd>9</kbd> jump to a planet · <kbd>Esc</kbd> release</li>
+        <li>Drag to orbit · scroll to zoom</li>
+      </ul>
+    </div>
+
+    <div id="detail" hidden>
+      <div class="detail__head">
+        <h2 id="detail-name">—</h2>
+        <span class="chip" id="detail-kind">—</span>
+      </div>
+      <p class="detail__blurb" id="detail-blurb"></p>
+
+      <div class="stats">
+        <div class="stat">
+          <span class="stat__key">Distance from Sun</span>
+          <span class="stat__val" id="stat-dist">—</span>
+          <span class="stat__sub" id="stat-dist-sub"></span>
+        </div>
+        <div class="stat">
+          <span class="stat__key">Orbital velocity</span>
+          <span class="stat__val" id="stat-vel">—</span>
+          <span class="stat__sub" id="stat-vel-sub"></span>
+        </div>
+        <div class="stat">
+          <span class="stat__key">Orbital period</span>
+          <span class="stat__val" id="stat-period">—</span>
+          <span class="stat__sub" id="stat-period-sub"></span>
+        </div>
+        <div class="stat">
+          <span class="stat__key">Rotation</span>
+          <span class="stat__val" id="stat-day">—</span>
+          <span class="stat__sub" id="stat-day-sub"></span>
+        </div>
+        <div class="stat">
+          <span class="stat__key">Radius</span>
+          <span class="stat__val" id="stat-radius">—</span>
+          <span class="stat__sub" id="stat-radius-sub"></span>
+        </div>
+        <div class="stat">
+          <span class="stat__key">Mass</span>
+          <span class="stat__val" id="stat-mass">—</span>
+          <span class="stat__sub" id="stat-mass-sub"></span>
+        </div>
+      </div>
+
+      <dl class="facts" id="detail-facts"></dl>
+    </div>
+  </aside>
+
+  <!-- ── time dock ───────────────────────────────────────────────────────── -->
+  <div class="dock">
+    <div class="dock__clock">
+      <div class="clock__date" id="clock-date">—</div>
+      <div class="clock__time" id="clock-time">—</div>
+      <div class="clock__meta">
+        <span id="clock-jd">—</span>
+        <span class="dot" aria-hidden="true"></span>
+        <span id="clock-offset">—</span>
+      </div>
+    </div>
+
+    <div class="dock__transport">
+      <button class="playbtn" id="btn-play" aria-label="Pause">
+        <svg class="playbtn__play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+        <svg class="playbtn__pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zm5 0h3v14h-3z"/></svg>
+      </button>
+
+      <div class="scrub">
+        <input type="range" id="speed" min="-100" max="100" step="0.5" value="59" aria-label="Time speed" />
+        <div class="scrub__scale" aria-hidden="true">
+          <span>← reverse</span><span>pause</span><span>forward →</span>
+        </div>
+      </div>
+
+      <div class="speed" id="speed-label">—</div>
+    </div>
+
+    <div class="dock__presets">
+      <div class="chips" role="group" aria-label="Speed presets">
+        <button data-speed="1">1×</button>
+        <button data-speed="3600">hr/s</button>
+        <button data-speed="86400">day/s</button>
+        <button data-speed="2629800">mo/s</button>
+        <button data-speed="31557600">yr/s</button>
+      </div>
+      <div class="chips chips--ghost" role="group" aria-label="Jump in time">
+        <button data-jump="-365.25" title="Back one year">−1 yr</button>
+        <button data-jump="-1" title="Back one day">−1 d</button>
+        <button id="btn-now" class="is-accent" title="Jump to now">Now</button>
+        <button data-jump="1" title="Forward one day">+1 d</button>
+        <button data-jump="365.25" title="Forward one year">+1 yr</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── popovers ────────────────────────────────────────────────────────── -->
+  <section class="popover" id="panel-settings" aria-label="Display settings">
+    <div class="popover__head">
+      <h2>Display</h2>
+      <button class="closebtn" data-close="#panel-settings" aria-label="Close">×</button>
+    </div>
+
+    <div class="switches">
+      <button class="switch" data-toggle="orbits"><span class="switch__track"></span>Orbit paths</button>
+      <button class="switch" data-toggle="labels"><span class="switch__track"></span>Labels</button>
+      <button class="switch" data-toggle="moons"><span class="switch__track"></span>Moons</button>
+      <button class="switch" data-toggle="belts"><span class="switch__track"></span>Asteroid &amp; Kuiper belts</button>
+      <button class="switch" data-toggle="glow"><span class="switch__track"></span>Glow &amp; halos</button>
+      <button class="switch" data-toggle="bloom"><span class="switch__track"></span>Bloom</button>
+    </div>
+
+    <div class="field">
+      <label for="rng-planet">Planet size <span class="field__value">—</span></label>
+      <input type="range" id="rng-planet" data-range="planetScale" min="1" max="1200" step="1" />
+      <p class="field__note">Real planets are invisible dots at this distance. 340× keeps them legible.</p>
+    </div>
+
+    <div class="field">
+      <label for="rng-sun">Sun size <span class="field__value">—</span></label>
+      <input type="range" id="rng-sun" data-range="sunScale" min="1" max="40" step="0.5" />
+    </div>
+
+    <div class="field">
+      <label for="rng-compress">Orbit compression <span class="field__value">—</span></label>
+      <input type="range" id="rng-compress" data-range="compress" min="0" max="1" step="0.01" />
+      <p class="field__note">0% is true distance — Neptune really is 30× further out than Earth. Turn it up to pull the outer planets into frame.</p>
+    </div>
+
+    <button class="switch switch--wide" data-toggle="trueScale">
+      <span class="switch__track"></span>True scale (everything at once)
+    </button>
+  </section>
+
+  <section class="popover popover--help" id="panel-help" aria-label="Keyboard shortcuts">
+    <div class="popover__head">
+      <h2>Shortcuts</h2>
+      <button class="closebtn" data-close="#panel-help" aria-label="Close">×</button>
+    </div>
+    <dl class="keys">
+      <div><dt><kbd>Space</kbd></dt><dd>Play / pause</dd></div>
+      <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Slower / faster (reverse past zero)</dd></div>
+      <div><dt><kbd>0</kbd>–<kbd>9</kbd></dt><dd>Follow the Sun, then each planet outward</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Release the camera</dd></div>
+      <div><dt><kbd>N</kbd></dt><dd>Jump to the present moment</dd></div>
+      <div><dt><kbd>O</kbd> <kbd>L</kbd> <kbd>M</kbd></dt><dd>Orbits · labels · moons</dd></div>
+      <div><dt>Drag</dt><dd>Orbit the camera</dd></div>
+      <div><dt>Scroll</dt><dd>Zoom — it goes all the way down to the cloud tops</dd></div>
+      <div><dt>Double click</dt><dd>Release and pull back</dd></div>
+    </dl>
+  </section>
+
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
